@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Models;
+
+// use Illuminate\Contracts\Auth\MustVerifyEmail;
+
+use App\Concerns\HasUuid;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+use Laravel\Fortify\TwoFactorAuthenticatable;
+use Spatie\Permission\Traits\HasRoles;
+use Str;
+
+/**
+ * @mixin IdeHelperUser
+ */
+class User extends Authenticatable
+{
+    /** @use HasFactory<\Database\Factories\UserFactory> */
+    use HasFactory,
+        Notifiable,
+        TwoFactorAuthenticatable,
+        HasUuid,
+        SoftDeletes,
+        HasRoles;
+
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var list<string>
+     */
+    protected $fillable = [
+        'email',
+        'password',
+        'first_name',
+        'last_name',
+        'phone',
+        'is_active',
+        'must_change_password',
+        'email_verified_at',
+    ];
+
+    /**
+     * The attributes that should be hidden for serialization.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'password',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'remember_token',
+    ];
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+            'is_active' => 'boolean',
+            'must_change_password' => 'boolean',
+            'two_factor_confirmed_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (User $user) {
+    
+            if (empty($user->name)) {
+    
+                if (!empty($user->first_name) || !empty($user->last_name)) {
+    
+                    $user->name = trim("{$user->first_name} {$user->last_name}");
+    
+                } else {
+    
+                    $unique = false;
+    
+                    while (!$unique) {
+    
+                        $randomMatricule = 'cipma-user-' . Str::upper(Str::random(8));
+    
+                        $exists = User::where('name', $randomMatricule)->exists();
+    
+                        if (!$exists) {
+                            $unique = true;
+                        }
+                    }
+    
+                    $user->name = $randomMatricule;
+                }
+            }
+        });
+    }
+
+    // Relations
+    public function student()
+    {
+        return $this->hasOne(Student::class);
+    }
+
+    // Helper methods
+    public function isAdmin(): bool
+    {
+        return $this->hasRole('super_admin');
+    }
+
+    public function isStudent(): bool
+    {
+        return $this->hasRole('student');
+    }
+
+    public function isStaff(): bool
+    {
+        return $this->hasAnyRole(['super_admin', 'responsable_academique', 'comptabilite', 'formateur', 'it']);
+    }
+
+    public function getFullNameAttribute(): string
+    {
+        return "{$this->first_name} {$this->last_name}";
+    }
+}
